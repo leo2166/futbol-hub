@@ -507,19 +507,28 @@ async function fetchScheduleResolved(
       }
     })
 
-    // 4) Para equipos europeos: buscar temporada completa de Champions League
+    // 4) Para equipos europeos: buscar calendario completo + próximos partidos de Champions League
     let uclPromise: Promise<EspnEvent[]> = Promise.resolve([] as EspnEvent[])
     if (isEuropean && (team.espnId === "83" || team.espnId === "86")) {
-      uclPromise = fetchJson<EspnScoreboardResponse>(
-        `${SITE_BASE}/uefa.champions/scoreboard?dates=20260801-20270630&limit=500`,
-      )
-        .then((d) =>
-          (d.events ?? []).map((e) => ({
-            ...e,
-            league: { name: "UEFA Champions League", slug: "uefa.champions", isTournament: true },
-          })),
+      const seasonForUcl = seasonYear
+      const tagUcl = (events?: EspnEvent[]) =>
+        (events ?? []).map((e) => ({
+          ...e,
+          league: { name: "UEFA Champions League", slug: "uefa.champions", isTournament: true },
+        }))
+
+      uclPromise = Promise.all([
+        fetchJson<EspnScheduleResponse>(
+          `${SITE_BASE}/uefa.champions/teams/${team.espnId}/schedule?season=${seasonForUcl}`,
         )
-        .catch(() => [] as EspnEvent[])
+          .then((d) => tagUcl(d.events))
+          .catch(() => [] as EspnEvent[]),
+        fetchJson<EspnScheduleResponse>(
+          `${SITE_BASE}/uefa.champions/teams/${team.espnId}/schedule?season=${seasonForUcl}&fixture=true`,
+        )
+          .then((d) => tagUcl(d.events))
+          .catch(() => [] as EspnEvent[]),
+      ]).then(([pastAndToday, upcomingFixtures]) => [...pastAndToday, ...upcomingFixtures])
     }
 
     // 5) Active window (-7 to +14 days) in 'all/scoreboard'

@@ -19,6 +19,7 @@ import { NewsFeed } from "@/components/news-feed"
 import { SquadGrid } from "@/components/squad-grid"
 import { CountdownTimer } from "@/components/countdown-timer"
 import { MatchDetailModal } from "@/components/match-detail-modal"
+import { UclSummaryCard } from "@/components/ucl-summary-card"
 import {
   EmptyState,
   ErrorState,
@@ -96,6 +97,17 @@ export function Dashboard() {
       return new Date(m.date).getTime() >= now - KICKOFF_GRACE_MS
     })
   }, [sortedMatches, liveMatch, now])
+
+  const upcomingUclMatches = useMemo(() => {
+    const KICKOFF_GRACE_MS = 3 * 60 * 60 * 1000
+    return sortedMatches.filter((m) => {
+      const isUcl =
+        m.competition?.slug === "uefa.champions" ||
+        m.competition?.name?.toLowerCase().includes("champions")
+      if (!isUcl || m.completed || m.state === "post") return false
+      return m.state === "in" || new Date(m.date).getTime() >= now - KICKOFF_GRACE_MS
+    })
+  }, [sortedMatches, now])
 
   return (
     <div
@@ -263,6 +275,27 @@ export function Dashboard() {
           </div>
         )}
 
+        {/* Resumen Champions League: Posición actual y próximos juegos */}
+        {hasUcl && (
+          <UclSummaryCard
+            teamName={team.shortName}
+            teamId={team.espnId}
+            standings={uclStandingsQuery.data}
+            isLoadingStandings={uclStandingsQuery.isLoading}
+            upcomingUclMatches={upcomingUclMatches}
+            onViewStandings={() => {
+              setTab("matches")
+              setStandingsTab("ucl")
+              setTimeout(() => {
+                document.getElementById("standings-section")?.scrollIntoView({ behavior: "smooth" })
+              }, 80)
+            }}
+            onSelectMatch={(id, league) =>
+              setSelectedMatch({ id, league: league || "uefa.champions" })
+            }
+          />
+        )}
+
         {/* Main Section Navigation Tabs */}
         <div className="mb-8 flex rounded-xl border border-border bg-card/60 p-1 backdrop-blur-sm">
           <SectionNavTab
@@ -382,7 +415,7 @@ export function Dashboard() {
             </div>
 
             {/* Standings */}
-            <section className="mb-6">
+            <section id="standings-section" className="mb-6">
               <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <SectionTitle icon={<Trophy className="h-4 w-4" />}>
                   {currentStandingsTab === "league"
